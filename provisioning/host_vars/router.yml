@@ -1,0 +1,4 @@
+---
+# router est le seul nœud sur lequel les tâches 2, 3 et 4 sont réellement vérifiées :
+# c'est lui qui porte les règles iptables (FORWARD/INPUT/OUTPUT) décrites dans le sujet.
+is_router: true

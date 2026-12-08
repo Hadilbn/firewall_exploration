@@ -1,0 +1,52 @@
+#!/bin/bash
+# verify-dispatch — rejoue le test de la tâche n et n'affiche le flag que si
+# le comportement réel du firewall est correct. Même logique que return_to_libc :
+# aucune confiance sur une déclaration de l'étudiant, tout est ré-exécuté.
+#
+# IMPORTANT : ce script tourne UNIQUEMENT sur le verifier, poussé par sshd via
+# un ForceCommand sur le compte "r2llab_trigger" (voir
+# provisioning/roles/seed_firewall_verifier/tasks/main.yml). L'étudiant qui
+# lance `verify-task <n>` depuis seed/router envoie "<n>" comme "commande"
+# SSH ; sshd l'expose ici dans $SSH_ORIGINAL_COMMAND et ignore tout le reste
+# de ce que le client a demandé — il ne peut PAS exécuter autre chose que ce
+# script, ni obtenir de shell.
+set -euo pipefail
+
+TASK="${SSH_ORIGINAL_COMMAND:-${1:-}}"
+CHECKS_DIR="/opt/r2llab/checks"
+SECRETS="/opt/r2llab/secrets.json"
+
+usage() {
+  echo "Usage: verify-task <1|2|3|4|5>"
+  echo "  1  Tâche 2.A — Protéger le routeur"
+  echo "  2  Tâche 2.B — Protéger le réseau interne"
+  echo "  3  Tâche 2.C — Protéger les serveurs internes"
+  echo "  4  Tâche 3   — Firewall stateful (conntrack)"
+  echo "  5  Tâche 4   — Limitation de trafic"
+  exit 1
+}
+
+flag_for() {
+  python3 -c "import json,sys; print(json.load(open('$SECRETS'))['$1'])"
+}
+
+[ -z "$TASK" ] && usage
+
+case "$TASK" in
+  1) SCRIPT="check_task2a.sh"; FLAG_KEY="flag_t2a_router" ;;
+  2) SCRIPT="check_task2b.sh"; FLAG_KEY="flag_t2b_internal" ;;
+  3) SCRIPT="check_task2c.sh"; FLAG_KEY="flag_t2c_servers" ;;
+  4) SCRIPT="check_task3.sh";  FLAG_KEY="flag_t3_stateful" ;;
+  5) SCRIPT="check_task4.sh";  FLAG_KEY="flag_t4_limit" ;;
+  *) usage ;;
+esac
+
+if "$CHECKS_DIR/$SCRIPT"; then
+  echo "OK — tâche validée."
+  echo "Flag : $(flag_for "$FLAG_KEY")"
+  exit 0
+else
+  echo "ÉCHEC — le comportement observé ne correspond pas à ce qui est attendu."
+  echo "Relisez l'énoncé de la tâche et réessayez."
+  exit 1
+fi

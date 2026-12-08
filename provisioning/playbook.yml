@@ -1,0 +1,18 @@
+---
+# ORDRE IMPORTANT : le verifier doit être provisionné EN PREMIER. Il y génère
+# ses clés SSH et les expose via `set_fact` ; le rôle seed_firewall (joué
+# ensuite sur seed/router/hostB/hostC/hostD) les lit via
+# `hostvars['verifier']['...']`. Les deux plays doivent rester dans le MÊME
+# run ansible-playbook pour que ces hostvars soient visibles.
+
+- name: Provisionner le serveur de vérification (verifier) — hors de portée de l'étudiant
+  hosts: verifier
+  become: true
+  roles:
+    - seed_firewall_verifier
+
+- name: Provisionner les VMs de l'étudiant
+  hosts: seed:router:hostB:hostC:hostD
+  become: true
+  roles:
+    - seed_firewall

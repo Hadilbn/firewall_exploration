@@ -1,0 +1,142 @@
+---
+# Rôle appliqué UNIQUEMENT au nœud "verifier" — jamais aux VMs de l'étudiant.
+#
+# Le verifier :
+#   - détient seul les flags (secrets.json) et les scripts check_taskN.sh ;
+#   - se connecte EN SORTIE aux autres VMs via mgmt-network, avec sa propre
+#     clé ("verifier_to_hosts_key"), pour lire leur état réel (iptables -S,
+#     conntrack -L) et déclencher des tests (ping/nc) ;
+#   - expose UNE SEULE porte d'ENTRÉE à l'étudiant : un compte SSH
+#     "r2llab_trigger" dont la commande est forcée (ForceCommand) vers
+#     verify-dispatch — jamais un shell, jamais un accès fichier.
+#
+# Deux paires de clés sont donc nécessaires :
+#   1) verifier -> hosts  : générée ICI, la clé publique est lue par le rôle
+#      seed_firewall (via hostvars['verifier']['verifier_ssh_public_key']).
+#   2) hosts -> verifier  : générée ICI aussi ("student_trigger_key"), la clé
+#      PRIVÉE est poussée vers seed/router par seed_firewall (via
+#      hostvars['verifier']['student_trigger_private_key']) ; seule la clé
+#      PUBLIQUE reste sur le verifier, dans authorized_keys de r2llab_trigger,
+#      avec un ForceCommand qui ignore tout ce que le client demande d'autre.
+#
+# NOTE D'ORDONNANCEMENT : provisioning/playbook.yml doit jouer ce rôle AVANT
+# seed_firewall, dans le MÊME run ansible-playbook, pour que les `hostvars`
+# ci-dessus soient disponibles (les faits Ansible d'un hôte restent visibles
+# aux autres hôtes pendant tout le run, même entre deux plays différentes).
+
+- name: Installer les paquets nécessaires au verifier
+  ansible.builtin.apt:
+    name:
+      - openssh-server
+      - python3
+    state: present
+    update_cache: true
+
+- name: Créer les répertoires de travail du verifier
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - /opt/r2llab
+    - /opt/r2llab/checks
+
+- name: Déposer les scripts de vérification (check_taskN.sh + common.sh)
+  ansible.builtin.copy:
+    src: checks/
+    dest: /opt/r2llab/checks/
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Déposer le script de dispatch (verify-dispatch)
+  ansible.builtin.copy:
+    src: verify-dispatch
+    dest: /opt/r2llab/verify-dispatch
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Écrire les flags (lecture root uniquement, jamais exposés à l'étudiant)
+  ansible.builtin.template:
+    src: secrets.json.j2
+    dest: /opt/r2llab/secrets.json
+    owner: root
+    group: root
+    mode: "0600"
+
+# ---------------------------------------------------------------------------
+# 1) Clé verifier -> hosts (sortante)
+# ---------------------------------------------------------------------------
+- name: Générer la clé SSH du verifier vers les hôtes (sortante)
+  community.crypto.openssh_keypair:
+    path: /opt/r2llab/verifier_to_hosts_key
+    type: ed25519
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Lire la clé publique correspondante
+  ansible.builtin.slurp:
+    src: /opt/r2llab/verifier_to_hosts_key.pub
+  register: _verifier_pubkey_raw
+
+- name: Exposer cette clé publique aux autres hôtes (hostvars)
+  ansible.builtin.set_fact:
+    verifier_ssh_public_key: "{{ _verifier_pubkey_raw.content | b64decode | trim }}"
+
+# ---------------------------------------------------------------------------
+# 2) Clé hosts -> verifier (entrante, forcée) — "student_trigger_key"
+# ---------------------------------------------------------------------------
+- name: Créer le compte restreint qui reçoit les demandes de vérification
+  ansible.builtin.user:
+    name: r2llab_trigger
+    shell: /usr/sbin/nologin   # jamais de vrai shell : tout passe par ForceCommand
+    create_home: true
+
+- name: Générer la paire de clés que seed/router utiliseront pour appeler le verifier
+  community.crypto.openssh_keypair:
+    path: /opt/r2llab/student_trigger_key
+    type: ed25519
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Lire la clé privée (à pousser vers seed/router, jamais ailleurs)
+  ansible.builtin.slurp:
+    src: /opt/r2llab/student_trigger_key
+  register: _trigger_privkey_raw
+
+- name: Lire la clé publique correspondante
+  ansible.builtin.slurp:
+    src: /opt/r2llab/student_trigger_key.pub
+  register: _trigger_pubkey_raw
+
+- name: Exposer la clé privée aux autres hôtes (hostvars)
+  ansible.builtin.set_fact:
+    student_trigger_private_key: "{{ _trigger_privkey_raw.content | b64decode }}"
+  # mgmt_ip est déjà défini en dur dans host_vars/verifier.yml (10.250.0.9,
+  # celui de topology.yml) — pas besoin de le recalculer ici.
+
+- name: "Autoriser cette clé pour r2llab_trigger, avec ForceCommand (aucun shell, aucun autre usage)"
+  ansible.posix.authorized_key:
+    user: r2llab_trigger
+    key: "{{ _trigger_pubkey_raw.content | b64decode | trim }}"
+    key_options: >-
+      no-pty,no-agent-forwarding,no-X11-forwarding,no-port-forwarding,
+      command="/opt/r2llab/verify-dispatch"
+
+- name: Durcir sshd (désactiver le mot de passe, n'écouter que sur mgmt-network si possible)
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "^#?PasswordAuthentication"
+    line: "PasswordAuthentication no"
+  notify: redémarrer sshd
+
+- name: S'assurer que le service sshd est démarré et activé
+  ansible.builtin.service:
+    name: ssh
+    state: started
+    enabled: true

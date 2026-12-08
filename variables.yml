@@ -1,0 +1,24 @@
+# Flags anti-triche — un par tâche notée automatiquement.
+# Mêmes réglages que return_to_libc : type "password" (générateur APG), une valeur
+# différente générée par CyberRangeCZ à chaque création de sandbox.
+
+variables:
+  - name: flag_t2a_router
+    type: password
+    length: 20
+
+  - name: flag_t2b_internal
+    type: password
+    length: 20
+
+  - name: flag_t2c_servers
+    type: password
+    length: 20
+
+  - name: flag_t3_stateful
+    type: password
+    length: 20
+
+  - name: flag_t4_limit
+    type: password
+    length: 20

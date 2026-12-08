@@ -1,0 +1,5 @@
+---
+# seed = la VM externe de l'étudiant : à la fois "VM hôte" (Tâche 1, module noyau)
+# et "attaquant réseau" (Tâches 2 à 5, contre router).
+is_seed: true
+install_kernel_headers: true   # nécessaires pour compiler hello.ko / seedFilter.ko

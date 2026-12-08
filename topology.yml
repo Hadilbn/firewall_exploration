@@ -1,0 +1,92 @@
+# Topologie CyberRangeCZ Platform — Firewall Exploration Lab
+#
+# ATTENTION : adapte le schéma exact (clés, indentation, flavors d'image) au format
+# topology.yml que ton instance CyberRangeCZ accepte réellement — reprends ici la même
+# structure que ton topology.yml de return_to_libc qui fonctionne déjà, en gardant la
+# logique ci-dessous.
+#
+# Simplification volontaire par rapport au sujet original : le sujet fait tourner
+# "attacker" (conteneur, 10.9.0.5) ET la VM hôte (10.9.0.1) sur le même réseau externe
+# via docker-compose. Sur CyberRangeCZ, chaque nœud est déjà une VM séparée : les deux
+# rôles sont donc fusionnés dans UNE SEULE VM externe, nommée "seed" (10.9.0.5), comme
+# dans return_to_libc.
+#
+# VÉRIFICATION HORS DE PORTÉE DE L'ÉTUDIANT (demandé explicitement) :
+# un 6e nœud, "verifier", exécute toute la logique de correction et détient seul les
+# flags. Il n'a AUCUNE interface sur external-network ni internal-network : il est
+# injoignable depuis les machines que l'étudiant manipule. Il communique avec les
+# autres VMs uniquement via un réseau de gestion séparé, "mgmt-network", sur lequel
+# l'étudiant n'a ni route, ni identifiants, ni compte. C'est ce réseau mgmt que le
+# verifier utilise pour (a) lire l'état réel du firewall (iptables -S, conntrack -L
+# sur router) et (b) déclencher les commandes de test (ping/telnet/nc) depuis seed ou
+# hostB. Le seul canal donné à l'étudiant est une commande SSH forcée ("ForceCommand")
+# vers le verifier : il ne peut jamais obtenir de shell dessus, seulement le résultat
+# (succès/échec + flag) — voir provisioning/roles/seed_firewall_verifier/.
+
+networks:
+  - name: external-network       # 10.9.0.0/24 — réseau "attaquant"
+    cidr: 10.9.0.0/24
+  - name: internal-network       # 192.168.60.0/24 — réseau protégé
+    cidr: 192.168.60.0/24
+  - name: mgmt-network            # 10.250.0.0/24 — réseau de correction, hors sujet du TP
+    cidr: 10.250.0.0/24           # l'étudiant n'y a ni route ni accès
+
+hosts:
+  - name: seed
+    image: seed-ubuntu-20.04
+    flavor: m1.medium            # Tâche 1 compile un module noyau : un peu de marge CPU/RAM
+    networks:
+      - name: external-network
+        ip: 10.9.0.5
+      - name: mgmt-network        # utilisé UNIQUEMENT par le verifier (SSH entrant), jamais par l'étudiant
+        ip: 10.250.0.5
+
+  - name: router
+    image: debian-12-x86_64
+    flavor: m1.small
+    networks:
+      - name: external-network
+        ip: 10.9.0.11
+      - name: internal-network
+        ip: 192.168.60.11
+      - name: mgmt-network
+        ip: 10.250.0.11
+
+  - name: hostB
+    image: seed-ubuntu-20.04        # 192.168.60.5 — seul accessible en telnet depuis l'extérieur (Tâche 2.C)
+    flavor: m1.small
+    networks:
+      - name: internal-network
+        ip: 192.168.60.5
+      - name: mgmt-network
+        ip: 10.250.0.6
+
+  - name: hostC
+    image: seed-ubuntu-20.04        # 192.168.60.6
+    flavor: m1.small
+    networks:
+      - name: internal-network
+        ip: 192.168.60.6
+      - name: mgmt-network
+        ip: 10.250.0.7
+
+  - name: hostD
+    image: seed-ubuntu-20.04        # 192.168.60.7
+    flavor: m1.small
+    networks:
+      - name: internal-network
+        ip: 192.168.60.7
+      - name: mgmt-network
+        ip: 10.250.0.8
+
+  - name: verifier
+    image: debian-12-x86_64
+    flavor: m1.small
+    hidden: true                  # si ta plateforme le supporte : masque ce nœud de la vue étudiant
+    networks:
+      - name: mgmt-network        # SEULE interface : pas d'external-network, pas d'internal-network
+        ip: 10.250.0.9
+
+router:
+  name: router
+  internet-connection: true   # le routeur seul a une sortie Internet, comme dans return_to_libc

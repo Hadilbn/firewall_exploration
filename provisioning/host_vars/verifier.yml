@@ -1,0 +1,6 @@
+---
+# Nœud de correction : hors de portée de l'étudiant (voir topology.yml).
+# mgmt_ip doit correspondre exactement à l'IP mgmt-network de "verifier" dans
+# topology.yml (10.250.0.9) — utilisé par seed_firewall pour pointer la commande
+# verify-task vers ce nœud.
+mgmt_ip: "10.250.0.9"

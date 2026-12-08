@@ -1,0 +1,118 @@
+---
+# Rôle appliqué aux VMs de l'ÉTUDIANT (seed, router, hostB, hostC, hostD) —
+# PAS au verifier (voir provisioning/roles/seed_firewall_verifier/).
+#
+# Ce rôle ne contient ni scripts de correction, ni flags : tout cela vit
+# exclusivement sur le verifier, hors de portée de l'étudiant. Ici, on se
+# contente de :
+#   1) préparer chaque VM pour le TP (paquets, sources du module noyau) ;
+#   2) autoriser le verifier à se connecter en SSH via mgmt-network (lecture
+#      seule / déclenchement de tests — jamais l'inverse) ;
+#   3) poser, sur seed et router (les deux VMs où l'étudiant travaille), la
+#      commande `verify-task`, qui n'est qu'un client SSH vers le verifier.
+
+- name: Installer les paquets communs
+  ansible.builtin.apt:
+    name:
+      - iptables
+      - conntrack
+      - netcat-openbsd
+      - telnetd
+      - inetutils-telnet
+      - tcpdump
+      - openssh-server
+    state: present
+    update_cache: true
+
+# ---------------------------------------------------------------------------
+# Nœud "seed" : compilation du module noyau (Tâche 1, bonus) + outils d'attaque
+# ---------------------------------------------------------------------------
+- name: "[seed] Installer les en-têtes noyau et les outils de compilation"
+  ansible.builtin.apt:
+    name:
+      - build-essential
+      - "linux-headers-{{ ansible_kernel }}"
+      - dnsutils   # pour `dig`
+    state: present
+  when: is_seed is defined and is_seed
+
+- name: "[seed] Déposer les sources du module (Task 1 — hello.c, intro)"
+  ansible.builtin.copy:
+    src: kernel_module/
+    dest: /home/seed/lab/kernel_module/
+    owner: seed
+    group: seed
+  when: is_seed is defined and is_seed
+
+- name: "[seed] Déposer les sources du filtre netfilter (Task 1 — seedFilter.c)"
+  ansible.builtin.copy:
+    src: packet_filter/
+    dest: /home/seed/lab/packet_filter/
+    owner: seed
+    group: seed
+  when: is_seed is defined and is_seed
+
+# ---------------------------------------------------------------------------
+# Nœud "router" : prêt pour les commandes iptables des Tâches 2 à 5
+# ---------------------------------------------------------------------------
+- name: "[router] S'assurer que la table filter démarre dans l'état attendu"
+  ansible.builtin.iptables:
+    chain: "{{ item }}"
+    policy: ACCEPT
+  loop: [INPUT, FORWARD, OUTPUT]
+  when: is_router is defined and is_router
+
+# ---------------------------------------------------------------------------
+# Tous les nœuds étudiant : canal d'entrée réservé au verifier (mgmt-network)
+# ---------------------------------------------------------------------------
+# Clé PUBLIQUE du verifier (générée dans le rôle seed_firewall_verifier, lue
+# ici via hostvars — voir provisioning/playbook.yml, qui joue le rôle verifier
+# AVANT celui-ci). Elle n'autorise QUE le compte `r2llab_ro`, jamais root, et
+# uniquement depuis mgmt-network.
+- name: Créer un compte restreint pour les commandes du verifier
+  ansible.builtin.user:
+    name: r2llab_ro
+    shell: /bin/bash
+    create_home: true
+
+- name: Autoriser la clé du verifier pour ce compte restreint (lecture/tests seulement)
+  ansible.posix.authorized_key:
+    user: r2llab_ro
+    key: "{{ hostvars['verifier']['verifier_ssh_public_key'] }}"
+
+- name: "Donner à r2llab_ro le droit sudo UNIQUEMENT sur les deux commandes qui exigent root"
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/r2llab_ro
+    content: |
+      # ping et nc n'ont pas besoin de root ; seules iptables -S / conntrack -L
+      # le nécessitent pour lire l'état réel du firewall configuré par l'étudiant.
+      r2llab_ro ALL=(root) NOPASSWD: /sbin/iptables -S*, /usr/sbin/conntrack -L*
+    mode: "0440"
+    validate: "visudo -cf %s"
+
+# ---------------------------------------------------------------------------
+# seed et router : commande `verify-task`, simple client SSH vers le verifier
+# ---------------------------------------------------------------------------
+- name: "[seed/router] Déployer la clé privée permettant d'interroger le verifier"
+  ansible.builtin.copy:
+    content: "{{ hostvars['verifier']['student_trigger_private_key'] }}"
+    dest: /etc/r2llab/trigger_key
+    owner: root
+    group: root
+    mode: "0600"
+  when: (is_seed is defined and is_seed) or (is_router is defined and is_router)
+
+- name: "[seed/router] Installer la commande verify-task (client SSH forcé vers le verifier)"
+  ansible.builtin.copy:
+    dest: /usr/local/bin/verify-task
+    mode: "0755"
+    content: |
+      #!/bin/bash
+      # Déclenche la vérification de la tâche $1 sur le serveur de correction
+      # (verifier). L'étudiant n'a NI shell NI accès fichier sur cette machine :
+      # seule la sortie de la commande forcée côté verifier lui est renvoyée.
+      exec ssh -i /etc/r2llab/trigger_key \
+               -o StrictHostKeyChecking=accept-new \
+               -o BatchMode=yes \
+               r2llab_trigger@{{ hostvars['verifier']['mgmt_ip'] }} "$1"
+  when: (is_seed is defined and is_seed) or (is_router is defined and is_router)

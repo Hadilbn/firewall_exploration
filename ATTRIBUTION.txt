@@ -1,0 +1,49 @@
+ATTRIBUTION — Firewall Exploration Lab sur CyberRangeCZ Platform
+==================================================================
+
+Source originale
+-----------------
+SEED Labs — Firewall Exploration Lab
+© 2006-2021 Wenliang Du, Syracuse University.
+Licence : CC BY-NC-SA 4.0 (voir LICENSE-SEED-Labs.md)
+Site du projet : https://seedsecuritylabs.org/
+
+Ce qui est repris tel quel du sujet et du Labsetup.zip officiels
+-------------------------------------------------------------------
+- La structure pédagogique en 5 tâches (module noyau, iptables stateless,
+  connection tracking / stateful, limitation de trafic, répartition de
+  charge) et leurs objectifs.
+- La topologie réseau (attaquant/VM externe, routeur dual-homed, 3 hôtes
+  internes) décrite en Figure 1 du sujet et dans `docker-compose.yml` du
+  Labsetup officiel (services `HostA`, `Host1`, `Host2`, `Host3`, `Router`).
+- `kernel_module/hello.c` et `kernel_module/Makefile` : repris tels quels de
+  `Labsetup/Files/kernel_module/` (fichier fourni par l'enseignant/SEED Labs).
+- `packet_filter/seedFilter.c` et `packet_filter/Makefile` : repris tels
+  quels de `Labsetup/Files/packet_filter/` (fichier fourni, identique octet
+  pour octet — vérifié par `diff`).
+
+Ce qui est une adaptation / un ajout propre à ce dépôt (CyberRangeCZ)
+-----------------------------------------------------------------------
+- `topology.yml`, `variables.yml`, `training.json` : format spécifique à la
+  plateforme CyberRangeCZ, sans équivalent dans le sujet original.
+- Simplification de la topologie : fusion des rôles "VM hôte" (10.9.0.1) et
+  "conteneur attaquant" (10.9.0.5) du sujet original en une seule VM `seed`,
+  pour coller au modèle "une VM par nœud" de CyberRangeCZ (voir note dans
+  topology.yml et README.md).
+- `provisioning/` (rôles Ansible `seed_firewall` et `seed_firewall_verifier`,
+  scripts `verify-dispatch` et `checks/check_task*.sh`) : écrit spécifiquement
+  pour ce dépôt, sur le modèle déjà utilisé dans le TP "Return-to-libc" du même
+  auteur (github.com/Hadilbn/return_to_libc).
+- Le nœud `verifier` et le réseau `mgmt-network` : ajout propre à cette
+  adaptation, absent du sujet et du Labsetup SEED Labs, pour isoler toute la
+  logique de correction (et les flags) sur une machine à laquelle l'étudiant
+  n'a aucun accès.
+- Répartition automatique/bonus des tâches (2.A, 2.B, 2.C, 3, 4 notées
+  automatiquement ; 1 et 5 en bonus à correction manuelle) : décision
+  pédagogique propre à cette adaptation, absente du sujet original.
+
+En cas de doute sur la limite entre contenu SEED Labs et contenu propre à ce
+dépôt, la règle par défaut est : tout ce qui décrit *l'exercice en lui-même*
+(objectifs, topologie, code du module noyau) vient de SEED Labs ; tout ce qui
+décrit *comment l'exercice est déployé et noté sur CyberRangeCZ* est propre à
+ce dépôt.

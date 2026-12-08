@@ -1,0 +1,95 @@
+{
+  "title": "TP noté : Firewall Exploration (iptables / netfilter)",
+  "max_points": 200,
+  "note_scale": 20,
+  "levels": [
+    {
+      "id": 0,
+      "title": "Introduction et barème",
+      "points": 0,
+      "description": "Score total : 200 points plateforme = 20/20. Chaque indice révélé coûte des points (5, 10, 15 ou 20 selon la tâche). Les tâches se débloquent une par une. Vos flags sont PERSONNELS : chaque sandbox reçoit des flags aléatoires différents."
+    },
+    {
+      "id": 1,
+      "task": "2.A",
+      "title": "Protéger le routeur",
+      "points": 40,
+      "goal": "Sur router : n'autoriser que le ping entrant/sortant, bloquer tout le reste (INPUT/OUTPUT en DROP par défaut).",
+      "verify_command": "verify-task 1",
+      "hints": [
+        { "cost": 5,  "text": "Utilisez -p icmp --icmp-type echo-request / echo-reply." },
+        { "cost": 10, "text": "N'oubliez pas de fixer la policy par défaut (-P) APRÈS avoir ajouté les ACCEPT." }
+      ],
+      "answer_format": "flag_t2a_router"
+    },
+    {
+      "id": 2,
+      "task": "2.B",
+      "title": "Protéger le réseau interne",
+      "points": 40,
+      "goal": "Sur router (chaîne FORWARD) : l'extérieur ne peut pas pinguer l'intérieur, l'intérieur peut pinguer l'extérieur, le routeur reste pingable, tout le reste est bloqué.",
+      "verify_command": "verify-task 2",
+      "hints": [
+        { "cost": 10, "text": "Pensez aux options -i / -o pour distinguer le sens du trafic sur FORWARD." },
+        { "cost": 15, "text": "La policy par défaut de FORWARD doit finir en DROP." }
+      ],
+      "answer_format": "flag_t2b_internal"
+    },
+    {
+      "id": 3,
+      "task": "2.C",
+      "title": "Protéger les serveurs internes",
+      "points": 40,
+      "goal": "Seul hostB (192.168.60.5) est accessible en telnet depuis l'extérieur ; les hôtes internes s'accèdent entre eux librement ; aucun accès interne -> externe.",
+      "verify_command": "verify-task 3",
+      "hints": [
+        { "cost": 10, "text": "Match sur --dport 23 ET -d 192.168.60.5 pour l'unique exception." },
+        { "cost": 15, "text": "Pas de -m conntrack dans cette tâche : elle est volontairement stateless." }
+      ],
+      "answer_format": "flag_t2c_servers"
+    },
+    {
+      "id": 4,
+      "task": "3",
+      "title": "Connection tracking et firewall stateful",
+      "points": 40,
+      "goal": "Réécrire les règles de la tâche 2.C avec -m conntrack (ESTABLISHED,RELATED + NEW sur SYN), en autorisant cette fois l'intérieur à sortir vers l'extérieur.",
+      "verify_command": "verify-task 4",
+      "hints": [
+        { "cost": 10, "text": "N'oubliez pas la règle NEW pour le SYN initial, sinon aucune connexion ne peut s'établir." },
+        { "cost": 20, "text": "conntrack -L sur router doit montrer l'état ESTABLISHED pendant le test." }
+      ],
+      "answer_format": "flag_t3_stateful"
+    },
+    {
+      "id": 5,
+      "task": "4",
+      "title": "Limitation du trafic",
+      "points": 40,
+      "goal": "Limiter le trafic ICMP de hostA (10.9.0.5) vers l'interne à 10/minute avec une rafale de 5, puis tout bloquer au-delà.",
+      "verify_command": "verify-task 5",
+      "hints": [
+        { "cost": 10, "text": "La règle -j DROP sans conditions doit être placée APRÈS la règle -m limit, jamais avant." }
+      ],
+      "answer_format": "flag_t4_limit"
+    }
+  ],
+  "bonus_levels": [
+    {
+      "id": 6,
+      "task": "1",
+      "title": "Module noyau (LKM) + Netfilter",
+      "points": "bonus",
+      "grading": "manuel (rapport + captures)",
+      "description": "Compilation de hello.ko, puis implémentation de seedFilter.c, des 5 hooks netfilter, et du blocage ping/telnet. Non vérifié automatiquement : nécessite un accès noyau sur la VM hôte, incompatible avec une correction automatisée simple."
+    },
+    {
+      "id": 7,
+      "task": "5",
+      "title": "Répartition de charge (statistic : nth / random)",
+      "points": "bonus",
+      "grading": "manuel (rapport + captures)",
+      "description": "Équilibrage de charge UDP sur hostB/hostC/hostD. Laissé en bonus manuel pour garder le TP noté simple : la vérification automatique demanderait de faire tourner 3 serveurs UDP et de compter des paquets, ce qui ajoute de la complexité pour un bénéfice pédagogique marginal."
+    }
+  ]
+}
