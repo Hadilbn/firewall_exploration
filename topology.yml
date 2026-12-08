@@ -33,7 +33,7 @@ networks:
 
 hosts:
   - name: seed
-    image: seed-ubuntu-20.04
+    image: seed
     flavor: m1.medium            # Tâche 1 compile un module noyau : un peu de marge CPU/RAM
     networks:
       - name: external-network
@@ -53,7 +53,7 @@ hosts:
         ip: 10.250.0.11
 
   - name: hostB
-    image: seed-ubuntu-20.04        # 192.168.60.5 — seul accessible en telnet depuis l'extérieur (Tâche 2.C)
+    image: seed        # 192.168.60.5 — seul accessible en telnet depuis l'extérieur (Tâche 2.C)
     flavor: m1.small
     networks:
       - name: internal-network
@@ -62,7 +62,7 @@ hosts:
         ip: 10.250.0.6
 
   - name: hostC
-    image: seed-ubuntu-20.04        # 192.168.60.6
+    image: seed        # 192.168.60.6
     flavor: m1.small
     networks:
       - name: internal-network
@@ -71,7 +71,7 @@ hosts:
         ip: 10.250.0.7
 
   - name: hostD
-    image: seed-ubuntu-20.04        # 192.168.60.7
+    image: seed        # 192.168.60.7
     flavor: m1.small
     networks:
       - name: internal-network
